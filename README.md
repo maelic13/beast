@@ -130,6 +130,13 @@ Neural-network training and model-management tooling live in a separate reposito
 
 ---
 
+## How It Is Written
+
+I write all of Beast's engine code myself. Language models are used only to explain ideas, review my code
+and edit the documents, including the development guide in [PLAN.md](PLAN.md).
+
+---
+
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
