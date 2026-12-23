@@ -24,10 +24,13 @@ costs strength, but less than it seems, because a clever search needs far fewer 
 another Python engine, searches about 30,000 a second and reaches depth 9 to 12 in three seconds,
 where Beast 3.3.3 reaches 3 or 4.
 
-A well-made Python engine should reach roughly **2,000 to 2,400** Elo. That is an estimate, drawn from
-Hydra's own notes and a forum post, not a measurement. Whether compiled code can lift it is the
-question of step [0.3](docs/00-repository.md#03-the-speed-experiment-what-can-compiling-give), and it
-is worth answering before the board is written.
+An engine in *plain* Python should reach roughly **2,000 to 2,400** Elo. That is an estimate, drawn from
+Hydra's own notes and a forum post, not a measurement. *Compiled* Python with fixed-size integers is
+another matter: Griffin, an experiment on this computer, searches about 7,000 positions a second as
+plain Python and more than a million compiled. So the ceiling is far higher than the estimate, and how
+high Beast gets is mostly a question of its ideas. Step
+[0.3](docs/00-repository.md#03-the-speed-experiment-what-can-compiling-give) checks this with code of my
+own before the board is written; set the target again after it.
 
 What "modern" means in practice, and where each part is built:
 
@@ -92,7 +95,7 @@ Its main weaknesses are worth knowing, because each one is a lesson later:
 - [ ] **0.1** A Python that works again
 - [ ] **0.2** A clean start
 - [ ] **0.3** The speed experiment: what can compiling give?
-- [ ] **0.4** A better executable
+- [ ] **0.4** One executable with Python inside
 - [ ] **0.5** Automatic checks on every pull request
 - [ ] **0.6** The development cycle
 - [ ] **0.7** Releases from a tag
@@ -196,8 +199,9 @@ sketches what either road contains.
 - [ ] **9.2** Memory, caches and layout
 - [ ] **9.3** Fixed-size integers and arrays
 - [ ] **9.4** The release files
-- [ ] **9.5** Is it original? The similarity test
-- [ ] **9.6** The strong release, and what comes after
+- [ ] **9.5** The last stage of the build *(optional)*
+- [ ] **9.6** Is it original? The similarity test
+- [ ] **9.7** The strong release, and what comes after
 
 ## Order and freedom
 
@@ -221,9 +225,11 @@ alternatives lost.
 | 2026-12-22 | 0.11 | The bugs of 3.3.3 are written down as tests, not repaired | Nearly all of that code is replaced, and the bugs do not disturb test matches |
 | 2026-12-22 | 1 | Own board before any search work | The library limits speed and hides the part worth learning |
 | 2026-12-22 | 5 | Hand-written or network evaluation decided only after Phase 4 | The choice needs a working search and test setup |
+| 2026-12-23 | 0.4 | No PyInstaller: Python is linked into the executable, from the first build on | One real program that starts at once, instead of a package that unpacks itself at every start |
 
 ## Other documents
 
 - [EXPERIMENTS.md](EXPERIMENTS.md): every match, tune and fit, with its
   prediction and result.
+- [CHANGELOG.md](CHANGELOG.md): what changed for users in each release.
 - [docs/glossary.md](docs/glossary.md): the vocabulary, in a sentence each.

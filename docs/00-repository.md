@@ -62,37 +62,58 @@ because Python's numbers have no fixed size, so a 64-bit board is always an obje
 memory and never simply a register.
 
 **Two questions that are easily mixed up.** *How do I give someone a single file that runs?* is
-packaging (0.4). *How do I make Python faster?* is compiling. Beast today does only the first:
+packaging (0.4). *How do I make Python faster?* is compiling. Beast 3.3.3 does only the first:
 PyInstaller puts a normal Python and your files into one package, which runs at normal speed.
 
-**The options.** "Hydra" is another Python chess engine on this computer that has already
-tried some of them.
+**The options.** Two other Python engines on this computer have already tried some of them. "Hydra"
+compiled code that uses ordinary `int`. "Griffin", written by a language model to find out how fast
+Python can get, uses fixed-size integers and arrays everywhere.
 
 | Option | What it does | What is known | Fits an engine? |
 |---|---|---|---|
 | Newer Python | Same code, newer interpreter | Beast 3.3.3: 27% faster on 3.15 than its released file, built with 3.13 | Always do it |
 | Python's own JIT | Built into 3.15, switched on with `PYTHON_JIT=1` | Beast 3.3.3: 19% *slower* with it | Not now; try again with the next version |
 | PyPy | Another Python that compiles while running | Hydra: 0.91 times plain Python, so *slower*. The large integers are the likely reason | No |
-| **mypyc** | Turns modules with type hints into C | Hydra's log: **2.0 times** with ordinary `int`, worth +185 ± 31 Elo. Checked again against Python 3.15: only about **1.2 times**. Has fixed-size types such as `u64`, which Hydra did *not* use | **Yes, first choice** |
+| **mypyc** | Turns modules with type hints into C | Hydra's log: **2.0 times** with ordinary `int`, worth +185 ± 31 Elo. Checked again against Python 3.15: only about **1.2 times**. With fixed-size types such as `u64` and arrays of them, Griffin: roughly **150 times** | **Yes, first choice** |
 | **Cython** | Python with C types; can live in normal `.py` files | Can reach the speed of C where everything is typed. No figure from our own engines | Yes, second choice |
 | Numba | Compiles number-crunching functions while running | A hobby engine reports 7,300 positions a second in Python and several million with Numba, for *move counting only* | Awkward: no normal classes, slow start, hard to package |
-| Nuitka | Compiles a whole program and packages it | Its own figure is about 3 times, on a very old benchmark | Try it for packaging |
+| Nuitka | Compiles a whole program and packages it | Its own figure is about 3 times, on a very old benchmark | No: it keeps Python's own integers |
 | C or Rust module called from Python | The hot part is not Python | As fast as you like | Against the purpose of Beast |
 
 **Why two numbers for mypyc?** Hydra's log compared both forms on the Python of that
 time. The check on 2026-12-22 set its released file (compiled for 3.14) against the same
 source on 3.15: four short alternating runs, 1.1 to 1.3 times. Plain Python may have caught
 up, or a short bench may not show everything. Either way the lesson is the same: compiling
-code that still uses Python's own integers gives little. The untested hope is `u64`.
+code that still uses Python's own integers gives little.
+
+**And why 150 for Griffin?** Its numbers never become Python objects. A rough reading on 2026-12-23,
+on a computer that was not quiet, with the plain form at a smaller depth:
+
+| Griffin | Positions per second |
+|---|---:|
+| Plain Python 3.15 | about 7,000 |
+| Compiled with mypyc | about 1,060,000 |
+| With the last stage of the build (9.5) | about 1,450,000 |
+
+The type hints alone do not do it. Every number *and every array* on the hot path has a fixed size.
+
+**Arrays belong to this question.** A list holds Python objects, so a `u64` read from a list is
+unpacked and one written to it is packed again. mypyc brings its own array type for fixed-size
+numbers, `vec` in the module `librt.vecs`. It decides how the board, the attack tables, the hash
+table and the history are stored, so it has to be decided here and not in Phase 9.
 
 **The experiment.** Write one small kernel that resembles an engine: walk through the
 bits of random 64-bit numbers, look up a table, shift, mask, and update a few fields of
-an object, a million times. Twenty to forty lines. Then time the same work four ways:
+an object, a million times. Twenty to forty lines. Then time the same work five ways:
 
 1. plain Python;
 2. compiled with mypyc, annotated with `int`;
-3. compiled with mypyc, annotated with `u64`;
-4. compiled with Cython, with `cython.ulonglong`.
+3. compiled with mypyc, annotated with `u64`, the table still a list;
+4. compiled with mypyc, annotated with `u64`, the table a `vec`;
+5. compiled with Cython, with `cython.ulonglong`.
+
+Write down your guess for each before you run it. The step from 2 to 3 and the one from 3 to 4 are
+what this experiment is there to teach.
 
 ```powershell
 .venv\Scripts\python -m pip install mypy cython setuptools
@@ -102,8 +123,8 @@ an object, a million times. Twenty to forty lines. Then time the same work four 
 You need a C compiler. Visual Studio is already installed on the development PC.
 
 **How to read the result.**
-- If 3 or 4 is about **ten times** plain Python or more, design the board for fixed-size
-  integers from the first line. The ceiling moves up with it.
+- If 4 or 5 is about **ten times** plain Python or more, design the board for fixed-size
+  integers and arrays from the first line. The ceiling moves up with it. Griffin says to expect this.
 - If the best is two to four times, write clear, typed Python and compile it as a last
   step, as Hydra does.
 - If it is less than two, do not compile at all. Stay with the newest Python and enjoy the
@@ -116,56 +137,83 @@ You need a C compiler. Visual Studio is already installed on the development PC.
   shift or a multiplication then gives two different answers. Mask to 64 bits wherever
   a value can overflow, and run bench both ways: it must match.
 - Different fixed-size types cannot be mixed in one expression without converting.
+- **Tips for plain Python and for compiled Python differ**, sometimes they are opposites. Where a
+  chapter gives one for plain Python only, it says so.
+- An array of fixed size has no `append` that is cheap, and an index outside it is an error in one
+  form and may be nonsense in another (9.5). Know the size before you start.
 - Everything the hot path touches must be compiled. One uncompiled function in the
   middle, and values are packed into Python objects and unpacked again at each call.
 - Compiled code cannot be patched by tests or changed while running. Develop in plain
   Python, compile to measure and to release.
 
-**Done when** the four numbers are in the ledger and the decision log says how the board
-will be written.
+**Done when** the five numbers are in the ledger and the decision log says how the board
+will be written: which integer types, and which kind of array.
 
-## 0.4 A better executable
+## 0.4 One executable with Python inside
 
 **What is wrong with today's file.**
 - *Size*: 32 MB, because `numpy` and `onnxruntime` are inside, even for people who use
   only the classical evaluation.
-- *Start*: 0.7 to 0.9 seconds until `uciok`, against 0.3 from source. A one-file
+- *Start*: 0.7 to 0.9 seconds until `uciok`, against 0.3 from source. A one-file PyInstaller
   package unpacks itself into a temporary folder at every start.
 - *Speed*: none gained.
 
-**The recommended order.**
+**Idea.** Make a real program instead of a package that unpacks itself. Python itself is a C library.
+mypyc turns the engine into C. So a C compiler can put both into one file:
 
-1. **Make the default engine free of heavy packages.** Import the network parts only
-   when they are chosen, and leave them out of the standard file. This alone should
-   make the file much smaller and the start faster.
-2. **Compile the hot modules with mypyc** (or Cython, by the result of 0.3): board,
-   moves, search, evaluation. Leave the UCI loop in plain Python.
-3. **Package the compiled modules with PyInstaller**, as today. Hydra
-   does this; its file is 10 MB and answers in 0.4 seconds.
-4. **Then try Nuitka** on the same code and compare size, start and speed. Keep the
-   winner, not both.
+1. **The engine as C.** mypyc writes it; ask it for one group, so that calls between your modules
+   stay direct calls.
+2. **Python as a static library**, built once from the sources on python.org and kept. "Static" means
+   that it becomes part of your file; the usual kind is a separate DLL that has to lie beside it.
+3. **The standard library**, turned into bytecode and stored inside the program as data. These are
+   called *frozen* modules. Python's own start-up works this way.
+4. **A small launcher in C**, which starts Python with all of that and calls your `main`.
+5. **The linker** joins the four.
 
-```powershell
-.venv\Scripts\python -m PyInstaller --onefile --noupx --name beast src/beast_chess/main.py
-.venv\Scripts\python -m nuitka --mode=onefile src/beast_chess/main.py
-```
+**That it works** is known from Griffin, which is built like this:
 
-**Decide.** One file, or a folder in a zip? A folder starts faster because nothing is
-unpacked. One file is friendlier.
+| Way | File | Until `uciok` | Where measured |
+|---|---|---|---|
+| Python linked in | one, 17.8 MB | about 70 ms | Windows, this computer |
+| Python linked in | one, 19.5 MB | 40 to 60 ms | Apple M4 |
+| PyInstaller, one file | one | 1,200 ms | Apple M4 |
+| Nuitka, one file | one | 840 ms | Apple M4 |
+
+**Do it now, with almost no engine.** The first program to build this way should only answer `uci`
+and `quit`, with one small compiled module inside. Everything hard about the build shows up with ten
+lines of engine as well as with ten thousand, and with ten it is easy to find. From then on you always
+have a file that starts, and every phase only adds modules to it. Version 3.3.3 is not rebuilt: its
+network packages are not made to be linked in, and its released file stays the opponent (0.10).
+
+**Decide.**
+- *Write the build script yourself, or adapt Griffin's?* `build.py` and `tools/standalone/` in
+  `D:/code/griffin` do all five parts, under the same licence as Beast. They have run on Windows x64 and
+  on macOS; the Linux part is written but not tried. It is not engine code, so rule 1 allows either.
+  Writing it teaches you how Python starts and how programs are linked; adapting it saves most of that
+  work. A middle way: adapt it, then read it until you can explain each of the five parts.
+- *May the engine need other packages at run time?* Each one has to be linked in too, and one with
+  C code of its own is real work. "None but what mypyc needs" is a good rule. `python-chess` may still
+  help in the tests.
 
 **Pitfalls.**
-- PyInstaller finds imports by reading Python source. It cannot look inside a compiled
-  module, so what those import must be named by hand (`--hidden-import`).
-- Files are built for one system and one Python version. Each platform needs its own
-  build, as the GitHub workflow already does.
-- One-file programs from small projects are sometimes flagged by virus scanners. That is
-  usually the self-unpacking, not your code.
-- **Prove which version is running.** It is easy to package the plain modules by accident
-  and believe they are compiled. Let the engine say "compiled" or "plain" in its
-  `uci` answer.
+- **It runs here is no proof.** Your computer has a Python and its DLLs. Copy the file alone into an
+  empty folder and start it there, and list the DLLs it asks for (`dumpbin /dependents`): only those of
+  Windows may be on the list.
+- **Python loads some modules late.** Something only the clock, the threads or the tablebases need is
+  not missed when the program starts, but when it is first used. Test each such feature in the *built*
+  file, not only from source.
+- `ctypes` and `multiprocessing` need extra modules with C code. Ask whether you need them.
+- **Prove which version is running.** It is easy to build the plain modules in by accident and believe
+  they are compiled. Let the engine say "compiled" or "plain" in its `uci` answer.
+- Each system builds its own file, as the GitHub workflow already does. A file built for exactly your
+  processor may not start on an older one.
+- The build takes minutes. It is for measuring and for releases; write and test in plain Python.
 
-**Done when** a table in the ledger compares old and new file by size, start time and
-positions per second, and bench gives the same number from source and from the file.
+**Tidy up** when the new build works: PyInstaller leaves `pyproject.toml`, the workflow and the README,
+and `beast.spec` goes. The workflow's smoke test stays; it is worth more than ever.
+
+**Done when** the small program, copied alone to another folder, answers `uci`; it says "compiled"; it
+needs only the system's DLLs; and the ledger compares it with the file of 3.3.3 by size and start time.
 
 ## 0.5 Automatic checks on every pull request
 
@@ -182,7 +230,7 @@ bench between systems (2.10).
 **Decide.**
 - Which systems? Windows and Linux is a good minimum, macOS at least before a release.
 - Which Python versions? The one you release with is enough.
-- If the engine is compiled: test both forms, plain and compiled.
+- Test both forms, plain and compiled. They can differ, and each finds bugs the other hides.
 
 **Pitfalls.** `Any` hides quietly, and turns fast compiled code back into slow code. And keep the usual
 run to a few minutes; a check you wait twenty minutes for is a check you will skip.
@@ -273,7 +321,7 @@ publishes only if all of it worked.
 
 **How a release goes.**
 
-1. Keep an *Unreleased* section at the top of `changelog.txt`. Each pull request that a
+1. [CHANGELOG.md](../CHANGELOG.md) has an *Unreleased* section at the top. Each pull request that a
    user would notice adds a line. At release time the section gets its number and date.
 2. A small release branch sets the version and closes the changelog. It
    goes through 0.6 like any other change.
@@ -331,11 +379,11 @@ Copy what a step needs, when it needs it. The scripts are in `D:/code/rarog/tool
 | `tools/bin/colosseum-cli.exe` | Plays matches, runs SPRTs and tunes, measures speed | 0.9 | Yes. It runs any UCI engine |
 | `UHO_Lichess_4852_v1.epd` | Opening book (in `D:/chess/books`) | 3.2 | Yes |
 | `harness.py`, `colosseum.py`, `setup_tools.py`, `colosseum/`, `project.json` | Guard a match: refuse a stale binary or a busy computer, write a record | 3.5 | After editing `project.json` and giving each build its description file |
-| `build_test.py` | Builds an engine and writes that description file | 3.5 | No. It calls a Rust build; it needs a version for the packaging of 0.4 |
+| `build_test.py` | Builds an engine and writes that description file | 3.5 | No, that one calls a Rust build. Griffin's `tools/build_test.py` calls a `build.py` like the one of 0.4 |
 | `spsa_surface.py`, `spsa_read.py` | Prepare and read a tuning run | 4.13 | Yes, with `harness.py` |
 | `nps.py`, `nps_pool.py`, `nps_positions*` | Careful speed comparison | 9.1 | Only partly; for Beast a stopwatch script is enough |
 | `datagen.py` | Self-play games for fitting | 5.3 | Yes, with `harness.py` |
-| `similarity.py` and its positions | Measures how alike two engines play | 9.5 | With Beast added to its panel |
+| `similarity.py` and its positions | Measures how alike two engines play | 9.6 | With Beast added to its panel |
 
 These scripts are tools, not engine, so an agent may adapt them. Start with the
 match runner alone; the Python wrappers earn their place when you play more than

@@ -17,16 +17,24 @@ profiler looks at the program from outside now and then, and disturbs it less.
 **Comparing two versions.** Runs vary by a few percent for no reason. Alternate old and new
 several times, on a quiet computer, and compare the middle values.
 
-**Rules of thumb for plain Python.**
+**Searching fewer positions beats every rule below.**
+
+**Rules of thumb for plain Python only.**
 - Fewer steps win, not cheaper steps. One built-in call that does much beats ten clever lines.
 - Calls are expensive. A tidy one-line helper can cost more than its content.
 - Names cost. `self.board.pieces` is two lookups after `self`; keep it in a local variable
   inside a hot loop.
 - Objects cost. Numbers and tuples are cheaper than instances.
-- Searching fewer positions beats all of the above.
 
-If step 0.3 decided for compiled code, small clear functions are fine again, and the first
-question becomes: which call still goes back to plain Python?
+**Rules of thumb for compiled Python.**
+- The first question is always: where does a number still become a Python object? One variable without
+  its fixed-size type is enough.
+- Small clear functions are fine again. The C compiler removes the call.
+- Python counts how many names refer to each object. Putting an *object* or an array into a local
+  variable costs such a count, so the advice about names above can turn around: reading through
+  `self.board` is often the cheaper way. Numbers in local variables are free.
+- mypyc writes C that you can open and read. Look at the C of one hot function before you believe any
+  rule, these included.
 
 ## 9.2 Memory, caches and layout
 
@@ -45,11 +53,12 @@ Read the profile, form *one* theory, change *one* thing, check bench, measure.
 
 ## 9.3 Fixed-size integers and arrays
 
-This is the step that uses the answer of 0.3 to the full.
+The types and the kind of array were chosen in 0.3 and used since Phase 1. This step looks for the places
+that slipped through.
 
 - **Bitboards as `u64`** all the way through: the board, the attack tables, the hash. A single
   place that falls back to ordinary numbers costs more than ten that do not.
-- **Arrays instead of lists** in the hottest tables.
+- **No list, `dict`, tuple or new object** in anything that runs once per position or more.
 - **`numpy` for wide work** such as a network layer, not for single numbers. One `numpy` call has
   a fixed price, so it must do a lot at once.
 
@@ -57,8 +66,8 @@ This is the step that uses the answer of 0.3 to the full.
 
 ## 9.4 The release files
 
-**Repeat the comparison of 0.4** with the finished engine: PyInstaller against Nuitka, one file
-against a folder, by size, start time and speed.
+**Repeat the checks of 0.4** with the finished engine: the file alone in an empty folder, the list of
+DLLs, size, start time and speed. Try every feature in it once: threads, tablebases, pondering.
 
 **The release workflow** of [0.7](00-repository.md#07-releases-from-a-tag) builds these files and
 checks that every one prints the same bench. Write the notes for people who use the engine:
@@ -66,7 +75,27 @@ what is better, by how much, what they must change.
 
 **Done when** releasing takes ten minutes and no courage.
 
-## 9.5 Is it original? The similarity test
+## 9.5 The last stage of the build (optional)
+
+**Problem.** The C compiler does not know which branches your engine takes, and mypyc checks things that
+are always true.
+
+**Two ideas.**
+- **Learn from a run.** Build a version that counts what happens, let it play through bench, and build
+  again with the counts. The compiler then puts the common path first. This is called *profile-guided
+  optimisation*. On an Apple M4 Griffin's gain was between 9 and 28%.
+- **Drop the bounds checks.** mypyc checks every array index. In Griffin that was 16% of all
+  instructions. mypyc has no switch for it, so the C has to be edited before it is compiled.
+
+**Pitfalls.**
+- Without the checks a wrong index no longer stops the engine; it reads some other memory and plays
+  on. Keep a build *with* checks and run all tests on it. Never use a negative index.
+- Both only make sense when the engine is finished enough: they make every build slower and every bug
+  harder to find.
+
+**Done when** the bench is the same in every form, and the ledger says what each idea gave.
+
+## 9.6 Is it original? The similarity test
 
 **Problem.** You wrote every line. But does it *play* like something else?
 
@@ -84,7 +113,7 @@ evaluation first.
 
 **Done when** the README can say honestly where Beast's ideas come from.
 
-## 9.6 The strong release, and what comes after
+## 9.7 The strong release, and what comes after
 
 This is the version to send to the people who run rating lists. Before that: the whole ladder, a
 long time control, a clean night of games, a README that a stranger understands.

@@ -13,6 +13,7 @@ One sentence each. The number is the step that explains it.
 | Cutoff | Stopping at a position because one reply was already good enough (2.4) |
 | Elo | A scale for differences in strength; 100 Elo is about a 64% score (3.3) |
 | FEN | A position written as one line of text (1.5) |
+| Frozen module | A Python module stored inside the program as bytecode (0.4) |
 | Futility | "Even with a bonus this cannot reach alpha" (4.10) |
 | Gauntlet | One engine against several others (3.6) |
 | History | Scores for moves by how often they worked (4.4) |
@@ -31,6 +32,7 @@ One sentence each. The number is the step that explains it.
 | Perft | Counting all move sequences to prove the rules (1.8) |
 | Ply | One move by one side; two plies make a full move |
 | Principal variation | The line of best play the engine expects (2.6) |
+| Profile-guided optimisation | Building twice, the second time with counts from a run (9.5) |
 | Pruning | Not searching something at all |
 | Quiescence | Searching captures until the position is quiet (2.7) |
 | Quiet move | Not a capture and not a promotion |
@@ -38,6 +40,7 @@ One sentence each. The number is the step that explains it.
 | Singular move | The only good move in a position (7.5) |
 | SPRT | A match that stops when the question is answered (3.3) |
 | SPSA | Tuning many numbers at once through many games (4.13) |
+| Static library | Compiled code that becomes part of your program instead of a file beside it (0.4) |
 | Standing pat | Accepting the evaluation instead of capturing (2.7) |
 | Syzygy | Files with the exact result of all small endings (8.4) |
 | Tapered evaluation | Mixing middlegame and endgame values by the pieces left (2.3) |

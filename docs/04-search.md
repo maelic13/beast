@@ -63,9 +63,10 @@ more valuable one.
 **Decide.** How many bytes is an entry? 16 is comfortable, 10 to 12 fit more.
 What happens on `ucinewgame`?
 
-**In Python.** A `dict` from hash to a tuple is the easy table, and a good one. It has no size limit, so
-memory grows: clear it, or drop old entries, at some size. Lists of a fixed size make the
-question of what to overwrite real, and suit compiled code better.
+**In Python.** *Plain Python only:* a `dict` from hash to a tuple is the easy table, and a good one. It has
+no size limit, so memory grows: clear it, or drop old entries, at some size. *Compiled:* use the
+fixed-size array of 0.3, with an entry packed into one or two 64-bit numbers. The question of what to
+overwrite is then real, and the same table can later be shared between processes (8.3).
 
 **Done when** the same depth takes far fewer positions, the mate tests still pass,
 and the SPRT ends quickly.

@@ -77,7 +77,11 @@ test before the code; everyone makes this mistake once.
 
 **In Python.** Bitboards suit Python well: one operation handles many squares, and Python is slow per
 operation, not per bit. `int.bit_count()` counts pieces. But Python's numbers have no 64-bit
-limit: `~x` is negative and a left shift keeps growing, so mask with a full board.
+limit: `~x` is negative and a left shift keeps growing, so mask with a full board. In compiled code with
+`u64` the same masks cost nothing, and keep both forms equal.
+
+The kind of array was decided in 0.3. If it is `vec`, use it for the 64 squares and the bitboards from
+the first line: one flat array with a computed index, not lists inside lists.
 
 **Done when** you can print a board from your structure, and a debug check
 confirms that the two copies agree.
@@ -157,9 +161,10 @@ and the whole *line* through them. Pins and checks become one lookup each.
   time against a list of numbers.
 - One table for all squares, or one per piece?
 
-**In Python.** There is an elegant answer of its own here: a `dict` per square, from "blockers on my
-lines" to "attacked squares". No magic number needed. If step 0.3 decides for compiled code
-with fixed-size integers, a list and an index are faster. Try to guess before you measure.
+**In Python.** *Plain Python only:* there is an elegant answer of its own here, a `dict` per square, from
+"blockers on my lines" to "attacked squares". No magic number needed. *Compiled:* a `dict` packs every
+number into an object again, so one flat fixed-size array and a computed index win clearly. Try to guess
+by how much before you measure.
 
 **Done when** the fast version equals the ray walk for every square and many
 thousands of random blocker sets.
